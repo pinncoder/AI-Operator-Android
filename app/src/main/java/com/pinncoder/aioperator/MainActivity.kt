@@ -34,11 +34,12 @@ private fun OperatorScreen() {
     var heard by remember { mutableStateOf("Belum ada perintah") }
     var status by remember { mutableStateOf("Siap. Tekan tombol lalu bicara.") }
     var listening by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) startSpeech(context, { heard = it; status = routeCommand(it) }, { status = it }, { listening = it })
+        if (granted) startSpeech(context, { heard = it; status = acknowledgement(it); busy = true }, { status = it; busy = false }, { listening = it })
         else status = "Izin mikrofon ditolak."
     }
 
@@ -49,13 +50,24 @@ private fun OperatorScreen() {
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Text("AI Operator", style = MaterialTheme.typography.headlineLarge)
-                Text("Prototype asisten HP berbasis perintah suara.")
+                Text("Asisten HP berbasis perintah suara")
                 Text("Perintah terakhir:", style = MaterialTheme.typography.titleMedium)
                 Text(heard, style = MaterialTheme.typography.bodyLarge)
-                Text(status)
+                Card(
+                    Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (busy) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceVariant
+                    )
+                ) {
+                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(if (busy) "STATUS" else "RESPONS", style = MaterialTheme.typography.labelMedium)
+                        Text(status, style = MaterialTheme.typography.titleLarge)
+                    }
+                }
                 Button(onClick = {
                     if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                        startSpeech(context, { heard = it; status = routeCommand(it) }, { status = it }, { listening = it })
+                        startSpeech(context, { heard = it; status = acknowledgement(it); busy = true }, { status = it; busy = false }, { listening = it })
                     } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                 }, enabled = !listening) {
                     Text(if (listening) "Mendengarkan…" else "🎙 Bicara")
@@ -63,19 +75,20 @@ private fun OperatorScreen() {
                 OutlinedButton(onClick = {
                     context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 }) { Text("Aktifkan Accessibility Service") }
-                Text("Tahap sekarang: speech-to-text + kerangka observasi UI. AI planner dan eksekutor aksi masih tahap berikutnya.")
+                Text("Respons saat ini adalah pengakuan perintah. Aksi otomatis dan konfirmasi keberhasilan baru ditambahkan setelah eksekutor tersedia.")
             }
         }
     }
 }
 
-private fun routeCommand(command: String): String {
+private fun acknowledgement(command: String): String {
     val text = command.lowercase(Locale.ROOT)
     return when {
-        "buka youtube" in text -> "Perintah dikenali: buka YouTube. Eksekusi aplikasi belum dipasang."
-        "buka capcut" in text -> "Perintah dikenali: buka CapCut. Eksekusi aplikasi belum dipasang."
-        "edit video" in text -> "Perintah dikenali: edit video. Perlu AI planner dan langkah UI yang aman."
-        else -> "Perintah diterima. Belum ada aksi otomatis untuk: $command"
+        "tambah" in text || "tambahkan" in text || "overlay" in text ->
+            "Baiklah, saya akan memproses perintah: $command"
+        "buka capcut" in text -> "Baiklah, saya akan membuka CapCut."
+        "buka youtube" in text -> "Baiklah, saya akan membuka YouTube."
+        else -> "Baiklah, saya memahami perintah: $command"
     }
 }
 
