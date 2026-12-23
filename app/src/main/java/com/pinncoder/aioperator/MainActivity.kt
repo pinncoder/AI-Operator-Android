@@ -4,16 +4,18 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
-import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -23,15 +25,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import java.util.Locale
 
-private val Navy = Color(0xFF080D20)
-private val Panel = Color(0xFF111B35)
-private val Cyan = Color(0xFF00E5FF)
-private val Purple = Color(0xFF7657FF)
+private val Navy = Color(0xFF080D18)
+private val Panel = Color(0xFF121D30)
+private val Cyan = Color(0xFF4BE5D3)
+private val Purple = Color(0xFF9B86FF)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,119 +46,159 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun OperatorScreen() {
     val context = LocalContext.current
-    var heard by remember { mutableStateOf("Perintah suara lu akan muncul di sini.") }
-    var status by remember { mutableStateOf("Siap menerima perintah.") }
+    var heard by remember { mutableStateOf("Belum ada perintah. Tekan mikrofon untuk mulai.") }
+    var status by remember { mutableStateOf("AI Operator siap.") }
+    var detail by remember { mutableStateOf("Ucapkan instruksi, lalu lihat respons dan hasil aksi di sini.") }
     var listening by remember { mutableStateOf(false) }
-    var processing by remember { mutableStateOf(false) }
+    var typed by remember { mutableStateOf("") }
+    val history = remember { mutableStateListOf("Sistem aktif • menunggu perintah") }
 
-    val onRecognized: (String) -> Unit = {
-        heard = it
-        status = acknowledgement(it)
-        processing = true
+    fun report(title: String, message: String) {
+        status = title
+        detail = message
+        history.add(0, "$title — $message")
+        if (history.size > 10) history.removeAt(history.lastIndex)
     }
-    val onError: (String) -> Unit = { status = it; processing = false }
-    val onListen: (Boolean) -> Unit = { listening = it }
+
+    fun execute(raw: String) {
+        val cmd = raw.lowercase(Locale.ROOT)
+        heard = raw
+        report("Baiklah, akan saya lakukan.", "Perintah diterima: $raw")
+        when {
+            "buka capcut" in cmd -> launchApp(context, "com.lemon.lvoverseas", "CapCut", ::report)
+            "buka youtube" in cmd -> launchApp(context, "com.google.android.youtube", "YouTube", ::report)
+            "buka whatsapp" in cmd -> launchApp(context, "com.whatsapp", "WhatsApp", ::report)
+            "buka instagram" in cmd -> launchApp(context, "com.instagram.android", "Instagram", ::report)
+            "buka pengaturan" in cmd || "buka settings" in cmd -> {
+                context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                report("Pengaturan dibuka.", "Aksi membuka Android Settings sudah dijalankan.")
+            }
+            "buka kamera" in cmd -> {
+                val intent = Intent("android.media.action.IMAGE_CAPTURE").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                if (intent.resolveActivity(context.packageManager) != null) {
+                    context.startActivity(intent); report("Kamera dibuka.", "Launch intent kamera berhasil dijalankan.")
+                } else report("Kamera tidak ditemukan.", "HP tidak menyediakan aplikasi kamera yang bisa dipanggil.")
+            }
+            "kembali" in cmd || cmd == "back" -> if (OperatorAccessibilityService.instance?.goBack() == true) report("Kembali dijalankan.", "Accessibility Service melakukan aksi Back.") else report("Perlu akses kontrol layar.", "Aktifkan AI Operator lewat tombol Setup Accessibility dulu.")
+            "beranda" in cmd || "home" in cmd -> if (OperatorAccessibilityService.instance?.goHome() == true) report("Beranda dibuka.", "Accessibility Service melakukan aksi Home.") else report("Perlu akses kontrol layar.", "Aktifkan AI Operator lewat tombol Setup Accessibility dulu.")
+            "tambah overlay" in cmd || "tambahkan overlay" in cmd -> report("Perintah belum dieksekusi.", "Overlay di editor video belum didukung. Saya tidak akan mengaku berhasil tanpa benar-benar mengubah project video.")
+            else -> report("Perintah dipahami, tapi belum ada aksi.", "Fitur AI planner belum terhubung. Saat ini coba: buka CapCut, buka YouTube, buka WhatsApp, buka Pengaturan, kembali, atau beranda.")
+        }
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) startSpeech(context, onRecognized, onError, onListen)
-        else status = "Izin mikrofon ditolak. Aktifkan izin untuk berbicara."
+        if (granted) startListening(context, ::execute, ::report, { listening = it })
+        else report("Izin mikrofon ditolak.", "Aktifkan izin mikrofon dari pengaturan aplikasi untuk memakai input suara.")
     }
 
-    MaterialTheme(colorScheme = darkColorScheme(
-        background = Navy, surface = Panel, primary = Cyan,
-        onPrimary = Navy, onBackground = Color.White, onSurface = Color.White,
-        primaryContainer = Color(0xFF15304A), secondary = Purple
-    )) {
+    MaterialTheme(colorScheme = darkColorScheme(primary = Cyan, secondary = Purple, background = Navy, surface = Panel)) {
         Surface(Modifier.fillMaxSize(), color = Navy) {
-            Column(
-                Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 28.dp),
-                horizontalAlignment = Alignment.Start,
-                verticalArrangement = Arrangement.spacedBy(20.dp)
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 22.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(48.dp).background(Brush.linearGradient(listOf(Cyan, Purple)), RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
-                        Text("AI", color = Navy, fontSize = 21.sp, style = MaterialTheme.typography.titleLarge)
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text("AI OPERATOR", style = MaterialTheme.typography.titleLarge)
-                        Text("VOICE • ASSISTANT • AUTOMATION", color = Cyan, style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Perintah, cukup
-ucapkan saja.", style = MaterialTheme.typography.headlineMedium, color = Color.White)
-                    Text("Asisten pintar yang dirancang untuk membantu mengoperasikan HP.", color = Color(0xFFABB8D2))
-                }
-
-                Card(
-                    Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(containerColor = Panel)
-                ) {
-                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(9.dp).background(if (listening) Cyan else Purple, CircleShape))
-                            Spacer(Modifier.width(8.dp))
-                            Text(if (listening) "MENDENGARKAN" else "STATUS ASISTEN", color = Cyan, style = MaterialTheme.typography.labelMedium)
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("AI OPERATOR", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
+                            Text("Ngomong. Saya bantu.", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                            Text("VOICE • THINK • ACT", color = Color(0xFF9AA9C4), fontSize = 11.sp, letterSpacing = 1.5.sp)
                         }
-                        Text(status, style = MaterialTheme.typography.titleMedium, color = Color.White)
-                        Divider(color = Color(0xFF263451))
-                        Text("PERINTAH TERAKHIR", color = Color(0xFF8798B9), style = MaterialTheme.typography.labelSmall)
-                        Text(heard, color = Color(0xFFD7E2F7), style = MaterialTheme.typography.bodyLarge)
+                        Box(Modifier.size(54.dp).background(Brush.linearGradient(listOf(Cyan, Purple)), RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
+                            Text("AI", color = Navy, fontSize = 23.sp, fontWeight = FontWeight.Black)
+                        }
                     }
                 }
-
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Button(
-                        onClick = {
-                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
-                                startSpeech(context, onRecognized, onError, onListen)
-                            else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                        },
-                        enabled = !listening,
-                        modifier = Modifier.fillMaxWidth().height(62.dp),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Navy)
-                    ) {
-                        Text(if (listening) "Mendengarkan…" else "🎙  Tekan untuk bicara", style = MaterialTheme.typography.titleMedium)
+                item {
+                    Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
+                        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(8.dp).background(if (listening) Cyan else Purple, CircleShape))
+                                Spacer(Modifier.width(8.dp))
+                                Text(if (listening) "MENDENGARKAN" else "LIVE STATUS", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+                            }
+                            Text(status, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                            Text(detail, color = Color(0xFFB6C3D8), fontSize = 13.sp)
+                            Divider(color = Color(0xFF26344D))
+                            Text("PERINTAH TERAKHIR", color = Color(0xFF8192B1), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text(heard, color = Color.White, fontSize = 15.sp)
+                            Button(
+                                onClick = {
+                                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+                                        startListening(context, ::execute, ::report, { listening = it })
+                                    else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                },
+                                modifier = Modifier.fillMaxWidth().height(54.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Navy)
+                            ) { Text(if (listening) "Sedang mendengarkan…" else "🎙  DENGARKAN PERINTAH", fontWeight = FontWeight.Bold) }
+                        }
                     }
                 }
-
-                OutlinedButton(
-                    onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
-                    modifier = Modifier.fillMaxWidth().height(54.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
-                ) { Text("⚙  Pengaturan Accessibility") }
-
-                Spacer(Modifier.weight(1f))
-                Text("MVP • Voice command interface", color = Color(0xFF61718F), style = MaterialTheme.typography.labelSmall)
-                Text("Catatan: status saat ini berupa respons perintah. Eksekusi aksi aplikasi akan dikembangkan bertahap.", color = Color(0xFF7F8EAA), style = MaterialTheme.typography.bodySmall)
+                item {
+                    Text("AKSI CEPAT", color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        QuickChip("Buka CapCut") { execute("Buka CapCut") }
+                        QuickChip("Buka YouTube") { execute("Buka YouTube") }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        QuickChip("Buka WhatsApp") { execute("Buka WhatsApp") }
+                        QuickChip("Kembali") { execute("Kembali") }
+                    }
+                }
+                item {
+                    Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
+                        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Kontrol layar Android", color = Color.White, fontWeight = FontWeight.SemiBold)
+                                Text("Aktifkan Accessibility agar operator bisa membaca elemen UI dan menjalankan aksi terbatas.", color = Color(0xFF9AA9C4), fontSize = 12.sp)
+                            }
+                            TextButton(onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("SETUP", color = Cyan) }
+                        }
+                    }
+                }
+                item {
+                    Text("PERINTAH MANUAL", color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                    OutlinedTextField(value = typed, onValueChange = { typed = it }, modifier = Modifier.fillMaxWidth(), singleLine = true, label = { Text("Tulis perintah…") })
+                    Button(onClick = { if (typed.isNotBlank()) { execute(typed); typed = "" } }, modifier = Modifier.fillMaxWidth()) { Text("JALANKAN PERINTAH") }
+                }
+                item {
+                    Text("RIWAYAT AKSI", color = Purple, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                }
+                items(history) { entry ->
+                    Text(entry, color = Color(0xFFCAD5E7), fontSize = 12.sp, modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(13.dp))
+                }
+                item {
+                    Text("Prototype v0.2 • Belum terhubung ke AI planner untuk tugas kompleks.", color = Color(0xFF66758F), fontSize = 10.sp)
+                }
             }
         }
     }
 }
 
-private fun acknowledgement(command: String): String {
-    val text = command.lowercase(Locale.ROOT)
-    return when {
-        "tambah" in text || "tambahkan" in text || "overlay" in text -> "Baiklah, saya akan memproses perintah: $command"
-        "buka capcut" in text -> "Baiklah, saya akan membuka CapCut."
-        "buka youtube" in text -> "Baiklah, saya akan membuka YouTube."
-        else -> "Baiklah, saya memahami perintah: $command"
-    }
+@Composable
+private fun QuickChip(label: String, action: () -> Unit) {
+    OutlinedButton(onClick = action, shape = RoundedCornerShape(13.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Cyan)) { Text(label) }
 }
 
-private fun startSpeech(
+private fun launchApp(context: android.content.Context, packageName: String, label: String, report: (String, String) -> Unit) {
+    val intent = context.packageManager.getLaunchIntentForPackage(packageName)
+    if (intent != null) {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+        report("$label dibuka.", "Aplikasi berhasil diluncurkan melalui Android.")
+    } else report("$label tidak ditemukan.", "Aplikasi belum terpasang atau tidak memiliki launch intent.")
+}
+
+private fun startListening(
     context: android.content.Context,
     onText: (String) -> Unit,
-    onStatus: (String) -> Unit,
+    onReport: (String, String) -> Unit,
     onListening: (Boolean) -> Unit
 ) {
     if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-        onStatus("Speech recognition tidak tersedia di perangkat ini.")
+        onReport("Speech recognition tidak tersedia.", "Perangkat belum memiliki layanan pengenal suara yang bisa dipakai.")
         return
     }
     val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
@@ -163,19 +206,18 @@ private fun startSpeech(
         putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
         putExtra(RecognizerIntent.EXTRA_LANGUAGE, "id-ID")
         putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "id-ID")
-        putExtra(RecognizerIntent.EXTRA_PROMPT, "Ucapkan perintah")
+        putExtra(RecognizerIntent.EXTRA_PROMPT, "Ucapkan perintah untuk AI Operator")
     }
     recognizer.setRecognitionListener(object : RecognitionListener {
-        override fun onReadyForSpeech(params: Bundle?) { onStatus("Silakan bicara…"); onListening(true) }
-        override fun onBeginningOfSpeech() { onStatus("Mendengarkan…") }
+        override fun onReadyForSpeech(params: Bundle?) { onReport("Dengerin…", "Silakan ucapkan perintah."); onListening(true) }
+        override fun onBeginningOfSpeech() { onReport("Mendengarkan suara…", "Saya sedang menangkap perintah.") }
         override fun onRmsChanged(rmsdB: Float) {}
         override fun onBufferReceived(buffer: ByteArray?) {}
-        override fun onEndOfSpeech() { onStatus("Memproses suara…") }
-        override fun onError(error: Int) { onStatus("Speech error ($error). Coba lagi."); onListening(false); recognizer.destroy() }
+        override fun onEndOfSpeech() { onReport("Memahami perintah…", "Sedang mengolah hasil pengenalan suara.") }
+        override fun onError(error: Int) { onReport("Suara belum terbaca.", "Kode error $error. Coba bicara lebih jelas lalu tekan mic lagi."); onListening(false); recognizer.destroy() }
         override fun onResults(results: Bundle?) {
-            val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-            val result = matches?.firstOrNull()
-            if (result != null) onText(result) else onStatus("Suara belum dikenali.")
+            val phrase = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
+            if (phrase != null) onText(phrase) else onReport("Belum ada teks suara.", "Coba ulangi perintah.")
             onListening(false)
             recognizer.destroy()
         }
