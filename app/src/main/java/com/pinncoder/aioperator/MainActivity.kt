@@ -65,15 +65,15 @@ private fun OperatorScreen() {
         heard = raw
         report("Baiklah, akan saya lakukan.", "Perintah diterima: $raw")
         when {
-            "buka capcut" in cmd -> launchApp(context, "com.lemon.lvoverseas", "CapCut", ::report)
-            "buka youtube" in cmd -> launchApp(context, "com.google.android.youtube", "YouTube", ::report)
-            "buka whatsapp" in cmd -> launchApp(context, "com.whatsapp", "WhatsApp", ::report)
-            "buka instagram" in cmd -> launchApp(context, "com.instagram.android", "Instagram", ::report)
-            "buka pengaturan" in cmd || "buka settings" in cmd -> {
+            isLaunchCommand(cmd, "capcut") -> launchApp(context, "com.lemon.lvoverseas", "CapCut", ::report)
+            isLaunchCommand(cmd, "youtube") || isLaunchCommand(cmd, "youtube") -> launchApp(context, "com.google.android.youtube", "YouTube", ::report)
+            isLaunchCommand(cmd, "whatsapp") -> launchApp(context, "com.whatsapp", "WhatsApp", ::report)
+            isLaunchCommand(cmd, "instagram") -> launchApp(context, "com.instagram.android", "Instagram", ::report)
+            isLaunchCommand(cmd, "pengaturan") || isLaunchCommand(cmd, "settings") -> {
                 context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 report("Pengaturan dibuka.", "Aksi membuka Android Settings sudah dijalankan.")
             }
-            "buka kamera" in cmd -> {
+            isLaunchCommand(cmd, "kamera") || isLaunchCommand(cmd, "camera") -> {
                 val intent = Intent("android.media.action.IMAGE_CAPTURE").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 if (intent.resolveActivity(context.packageManager) != null) {
                     context.startActivity(intent); report("Kamera dibuka.", "Launch intent kamera berhasil dijalankan.")
@@ -182,7 +182,7 @@ private fun QuickChip(label: String, action: () -> Unit) {
     OutlinedButton(onClick = action, shape = RoundedCornerShape(13.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Cyan)) { Text(label) }
 }
 
-private fun launchApp(context: android.content.Context, packageName: String, label: String, report: (String, String) -> Unit) {
+private fun isLaunchCommand(command: String, appName: String): Boolean {\n    val verbs = listOf("buka", "bukain", "jalankan", "launch", "open")\n    val mentionsApp = command.contains(appName) || command.contains("aplikasi $appName")\n    return mentionsApp && verbs.any { command.contains(it) }\n}\n\nprivate fun launchApp(context: android.content.Context, packageName: String, label: String, report: (String, String) -> Unit) {
     val intent = context.packageManager.getLaunchIntentForPackage(packageName)
     if (intent != null) {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
