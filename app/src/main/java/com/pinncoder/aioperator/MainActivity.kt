@@ -12,14 +12,26 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import java.util.Locale
+
+private val Navy = Color(0xFF080D20)
+private val Panel = Color(0xFF111B35)
+private val Cyan = Color(0xFF00E5FF)
+private val Purple = Color(0xFF7657FF)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -31,51 +43,96 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun OperatorScreen() {
     val context = LocalContext.current
-    var heard by remember { mutableStateOf("Belum ada perintah") }
-    var status by remember { mutableStateOf("Siap. Tekan tombol lalu bicara.") }
+    var heard by remember { mutableStateOf("Perintah suara lu akan muncul di sini.") }
+    var status by remember { mutableStateOf("Siap menerima perintah.") }
     var listening by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
+    var processing by remember { mutableStateOf(false) }
 
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) startSpeech(context, { heard = it; status = acknowledgement(it); busy = true }, { status = it; busy = false }, { listening = it })
-        else status = "Izin mikrofon ditolak."
+    val onRecognized: (String) -> Unit = {
+        heard = it
+        status = acknowledgement(it)
+        processing = true
+    }
+    val onError: (String) -> Unit = { status = it; processing = false }
+    val onListen: (Boolean) -> Unit = { listening = it }
+
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startSpeech(context, onRecognized, onError, onListen)
+        else status = "Izin mikrofon ditolak. Aktifkan izin untuk berbicara."
     }
 
-    MaterialTheme {
-        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    MaterialTheme(colorScheme = darkColorScheme(
+        background = Navy, surface = Panel, primary = Cyan,
+        onPrimary = Navy, onBackground = Color.White, onSurface = Color.White,
+        primaryContainer = Color(0xFF15304A), secondary = Purple
+    )) {
+        Surface(Modifier.fillMaxSize(), color = Navy) {
             Column(
-                Modifier.fillMaxSize().padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 28.dp),
+                horizontalAlignment = Alignment.Start,
+                verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                Text("AI Operator", style = MaterialTheme.typography.headlineLarge)
-                Text("Asisten HP berbasis perintah suara")
-                Text("Perintah terakhir:", style = MaterialTheme.typography.titleMedium)
-                Text(heard, style = MaterialTheme.typography.bodyLarge)
-                Card(
-                    Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (busy) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.surfaceVariant
-                    )
-                ) {
-                    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(if (busy) "STATUS" else "RESPONS", style = MaterialTheme.typography.labelMedium)
-                        Text(status, style = MaterialTheme.typography.titleLarge)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(48.dp).background(Brush.linearGradient(listOf(Cyan, Purple)), RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                        Text("AI", color = Navy, fontSize = 21.sp, style = MaterialTheme.typography.titleLarge)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text("AI OPERATOR", style = MaterialTheme.typography.titleLarge)
+                        Text("VOICE • ASSISTANT • AUTOMATION", color = Cyan, style = MaterialTheme.typography.labelSmall)
                     }
                 }
-                Button(onClick = {
-                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                        startSpeech(context, { heard = it; status = acknowledgement(it); busy = true }, { status = it; busy = false }, { listening = it })
-                    } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                }, enabled = !listening) {
-                    Text(if (listening) "Mendengarkan…" else "🎙 Bicara")
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Perintah, cukup
+ucapkan saja.", style = MaterialTheme.typography.headlineMedium, color = Color.White)
+                    Text("Asisten pintar yang dirancang untuk membantu mengoperasikan HP.", color = Color(0xFFABB8D2))
                 }
-                OutlinedButton(onClick = {
-                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                }) { Text("Aktifkan Accessibility Service") }
-                Text("Respons saat ini adalah pengakuan perintah. Aksi otomatis dan konfirmasi keberhasilan baru ditambahkan setelah eksekutor tersedia.")
+
+                Card(
+                    Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(containerColor = Panel)
+                ) {
+                    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(9.dp).background(if (listening) Cyan else Purple, CircleShape))
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (listening) "MENDENGARKAN" else "STATUS ASISTEN", color = Cyan, style = MaterialTheme.typography.labelMedium)
+                        }
+                        Text(status, style = MaterialTheme.typography.titleMedium, color = Color.White)
+                        Divider(color = Color(0xFF263451))
+                        Text("PERINTAH TERAKHIR", color = Color(0xFF8798B9), style = MaterialTheme.typography.labelSmall)
+                        Text(heard, color = Color(0xFFD7E2F7), style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Button(
+                        onClick = {
+                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+                                startSpeech(context, onRecognized, onError, onListen)
+                            else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        },
+                        enabled = !listening,
+                        modifier = Modifier.fillMaxWidth().height(62.dp),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Navy)
+                    ) {
+                        Text(if (listening) "Mendengarkan…" else "🎙  Tekan untuk bicara", style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                    modifier = Modifier.fillMaxWidth().height(54.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                ) { Text("⚙  Pengaturan Accessibility") }
+
+                Spacer(Modifier.weight(1f))
+                Text("MVP • Voice command interface", color = Color(0xFF61718F), style = MaterialTheme.typography.labelSmall)
+                Text("Catatan: status saat ini berupa respons perintah. Eksekusi aksi aplikasi akan dikembangkan bertahap.", color = Color(0xFF7F8EAA), style = MaterialTheme.typography.bodySmall)
             }
         }
     }
@@ -84,8 +141,7 @@ private fun OperatorScreen() {
 private fun acknowledgement(command: String): String {
     val text = command.lowercase(Locale.ROOT)
     return when {
-        "tambah" in text || "tambahkan" in text || "overlay" in text ->
-            "Baiklah, saya akan memproses perintah: $command"
+        "tambah" in text || "tambahkan" in text || "overlay" in text -> "Baiklah, saya akan memproses perintah: $command"
         "buka capcut" in text -> "Baiklah, saya akan membuka CapCut."
         "buka youtube" in text -> "Baiklah, saya akan membuka YouTube."
         else -> "Baiklah, saya memahami perintah: $command"
