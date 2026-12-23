@@ -4,6 +4,8 @@
 
 ## v0.2.0 — What's working
 - Voice input in Indonesian (`id-ID`) using Android SpeechRecognizer.
+- Typed commands from the main screen and a floating mini-panel (overlay permission required) with text input, Run, voice mute, and hide panel controls.
+- Persistent voice-mute preference and pending command handoff from the floating panel back into the app command router.
 - On-screen response flow: listening → recognized command → action result / clear unsupported message.
 - Command text entry for testing without the microphone.
 - App launch intents for CapCut, YouTube, WhatsApp, Instagram, Settings, and Camera (if installed / available).
