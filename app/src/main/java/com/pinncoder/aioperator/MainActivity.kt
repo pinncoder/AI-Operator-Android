@@ -2,9 +2,21 @@ package com.pinncoder.aioperator
 
 import android.Manifest
 import android.content.Intent
+import android.content.Context
+import android.graphics.PixelFormat
+import android.os.Build
+import android.provider.Settings
+import android.net.Uri
+import android.view.Gravity
+import android.view.WindowManager
+import android.view.View
+import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
 import android.content.pm.PackageManager
 import android.os.Bundle
-import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -41,6 +53,90 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent { OperatorScreen() }
     }
+
+    override fun onResume() {
+        super.onResume()
+        FloatingOperator.showIfEnabled(this)
+    }
+}
+
+private object FloatingOperator {
+    private var bubble: View? = null
+    private var panel: View? = null
+    private var wm: WindowManager? = null
+
+    fun showIfEnabled(context: Context) {
+        val prefs = context.getSharedPreferences("operator_prefs", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("floating_enabled", false) && Settings.canDrawOverlays(context)) showBubble(context)
+    }
+
+    fun requestPermission(context: Context) {
+        if (!Settings.canDrawOverlays(context)) {
+            context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + context.packageName)))
+            Toast.makeText(context, "Izinkan tampil di atas aplikasi lain, lalu kembali ke AI Operator.", Toast.LENGTH_LONG).show()
+        } else {
+            context.getSharedPreferences("operator_prefs", Context.MODE_PRIVATE).edit().putBoolean("floating_enabled", true).apply()
+            showBubble(context)
+        }
+    }
+
+    fun disable(context: Context) {
+        context.getSharedPreferences("operator_prefs", Context.MODE_PRIVATE).edit().putBoolean("floating_enabled", false).apply()
+        remove(panel); remove(bubble); panel = null; bubble = null
+    }
+
+    private fun params(width: Int, height: Int): WindowManager.LayoutParams =
+        WindowManager.LayoutParams(width, height, if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.START; x = 24; y = 180 }
+
+    private fun showBubble(context: Context) {
+        if (bubble != null) return
+        wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val b = TextView(context).apply {
+            text = "AI"; textSize = 16f; setTextColor(android.graphics.Color.WHITE)
+            setBackgroundColor(android.graphics.Color.rgb(18, 170, 170)); gravity = Gravity.CENTER
+            setPadding(22, 18, 22, 18)
+            setOnClickListener { showPanel(context) }
+            setOnLongClickListener { disable(context); true }
+        }
+        bubble = b
+        try { wm?.addView(b, params(WRAP_CONTENT, WRAP_CONTENT)) } catch (_: Exception) { bubble = null }
+    }
+
+    private fun showPanel(context: Context) {
+        if (panel != null) { remove(panel); panel = null; return }
+        val box = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(18, 16, 18, 16)
+            setBackgroundColor(android.graphics.Color.rgb(13, 22, 39))
+        }
+        val title = TextView(context).apply { text = "AI OPERATOR • MINI"; textSize = 16f; setTextColor(android.graphics.Color.rgb(75, 229, 211)) }
+        val input = EditText(context).apply { hint = "Ketik perintah…"; setTextColor(android.graphics.Color.WHITE); setHintTextColor(android.graphics.Color.LTGRAY); singleLine = true }
+        val run = TextView(context).apply { text = "JALANKAN"; setTextColor(android.graphics.Color.WHITE); setPadding(12, 14, 12, 14) }
+        val mute = TextView(context).apply { text = "MUTE VOICE"; setTextColor(android.graphics.Color.rgb(155, 134, 255)); setPadding(12, 12, 12, 12) }
+        val hide = TextView(context).apply { text = "SEMBUNYIKAN PANEL"; setTextColor(android.graphics.Color.LTGRAY); setPadding(12, 12, 12, 12) }
+        box.addView(title); box.addView(input); box.addView(run); box.addView(mute); box.addView(hide)
+        run.setOnClickListener {
+            val cmd = input.text.toString().trim()
+            if (cmd.isNotEmpty()) {
+                context.getSharedPreferences("operator_prefs", Context.MODE_PRIVATE).edit().putString("pending_command", cmd).apply()
+                val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
+                launch?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                if (launch != null) context.startActivity(launch)
+                Toast.makeText(context, "Perintah dikirim ke AI Operator", Toast.LENGTH_SHORT).show()
+                remove(panel); panel = null
+            }
+        }
+        mute.setOnClickListener {
+            context.getSharedPreferences("operator_prefs", Context.MODE_PRIVATE).edit().putBoolean("voice_muted", true).apply()
+            Toast.makeText(context, "Voice input dimute. Ketik tetap aktif.", Toast.LENGTH_SHORT).show()
+        }
+        hide.setOnClickListener { remove(panel); panel = null }
+        panel = box
+        try { wm?.addView(box, params(280, WRAP_CONTENT).apply { x = 24; y = 250; flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN }) } catch (_: Exception) { panel = null }
+    }
+
+    private fun remove(view: View?) { try { if (view != null && view.isAttachedToWindow) wm?.removeView(view) } catch (_: Exception) {} }
 }
 
 @Composable
@@ -51,6 +147,7 @@ private fun OperatorScreen() {
     var detail by remember { mutableStateOf("Ucapkan instruksi, lalu lihat respons dan hasil aksi di sini.") }
     var listening by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
+    var voiceMuted by remember { mutableStateOf(context.getSharedPreferences("operator_prefs", Context.MODE_PRIVATE).getBoolean("voice_muted", false)) }
     val history = remember { mutableStateListOf("Sistem aktif • menunggu perintah") }
 
     fun report(title: String, message: String) {
@@ -61,6 +158,7 @@ private fun OperatorScreen() {
     }
 
     fun execute(raw: String) {
+        context.getSharedPreferences("operator_prefs", Context.MODE_PRIVATE).edit().remove("pending_command").apply()
         val cmd = raw.lowercase(Locale.ROOT)
         heard = raw
         report("Baiklah, akan saya lakukan.", "Perintah diterima: $raw")
@@ -135,14 +233,35 @@ private fun OperatorScreen() {
                             Text(heard, color = Color.White, fontSize = 15.sp)
                             Button(
                                 onClick = {
-                                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+                                    if (!voiceMuted && ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
                                         startListening(context, ::execute, ::report, { listening = it })
+                                    else if (voiceMuted) report("Voice sedang dimute.", "Aktifkan tombol voice lagi untuk menggunakan mikrofon.")
                                     else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                 },
                                 modifier = Modifier.fillMaxWidth().height(54.dp),
                                 shape = RoundedCornerShape(16.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Navy)
                             ) { Text(if (listening) "Sedang mendengarkan…" else "🎙  DENGARKAN PERINTAH", fontWeight = FontWeight.Bold) }
+                        }
+                    }
+                }
+                item {
+                    Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = Panel)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("JENDELA MENGAMBANG", color = Cyan, fontWeight = FontWeight.Bold)
+                            Text("Mini panel bisa dibuka di atas aplikasi lain. Android akan meminta izin tampil di atas layar.", color = Color(0xFF9AA9C4), fontSize = 12.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = { FloatingOperator.requestPermission(context) }, modifier = Modifier.weight(1f)) { Text("AKTIFKAN FLOATING") }
+                                OutlinedButton(onClick = { FloatingOperator.disable(context) }, modifier = Modifier.weight(1f)) { Text("MATIKAN") }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(onClick = {
+                                    voiceMuted = !voiceMuted
+                                    context.getSharedPreferences("operator_prefs", Context.MODE_PRIVATE).edit().putBoolean("voice_muted", voiceMuted).apply()
+                                    report(if (voiceMuted) "Voice dimute." else "Voice diaktifkan.", if (voiceMuted) "Input suara dimatikan oleh tombol mute." else "Input suara kembali tersedia.")
+                                }, modifier = Modifier.weight(1f)) { Text(if (voiceMuted) "UNMUTE VOICE" else "MUTE VOICE") }
+                                OutlinedButton(onClick = { report("Status siap.", "Perintah suara dan teks tersedia. Floating panel bisa dipakai di aplikasi lain.") }, modifier = Modifier.weight(1f)) { Text("STATUS") }
+                            }
                         }
                     }
                 }
