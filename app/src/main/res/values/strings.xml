@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">AI Operator</string>
+    <string name="accessibility_description">Prototype service for observing visible app interface elements to support voice-driven actions.</string>
+</resources>
