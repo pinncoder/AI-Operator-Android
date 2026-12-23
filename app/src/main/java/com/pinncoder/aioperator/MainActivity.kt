@@ -66,7 +66,7 @@ private fun OperatorScreen() {
         report("Baiklah, akan saya lakukan.", "Perintah diterima: $raw")
         when {
             isLaunchCommand(cmd, "capcut") -> launchApp(context, "com.lemon.lvoverseas", "CapCut", ::report)
-            isLaunchCommand(cmd, "youtube") || isLaunchCommand(cmd, "youtube") -> launchApp(context, "com.google.android.youtube", "YouTube", ::report)
+            isLaunchCommand(cmd, "youtube") || (cmd.contains("buka yt") && cmd.contains("open")) -> launchApp(context, "com.google.android.youtube", "YouTube", ::report)
             isLaunchCommand(cmd, "whatsapp") -> launchApp(context, "com.whatsapp", "WhatsApp", ::report)
             isLaunchCommand(cmd, "instagram") -> launchApp(context, "com.instagram.android", "Instagram", ::report)
             isLaunchCommand(cmd, "pengaturan") || isLaunchCommand(cmd, "settings") -> {
