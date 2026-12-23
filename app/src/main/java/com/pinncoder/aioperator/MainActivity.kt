@@ -195,6 +195,13 @@ private fun OperatorScreen() {
         }
     }
 
+    LaunchedEffect(Unit) {
+        val prefs = context.getSharedPreferences("operator_prefs", Context.MODE_PRIVATE)
+        val pending = prefs.getString("pending_command", null)
+        if (!pending.isNullOrBlank()) execute(pending)
+        voiceMuted = prefs.getBoolean("voice_muted", voiceMuted)
+    }
+
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startListening(context, ::execute, ::report, { listening = it })
         else report("Izin mikrofon ditolak.", "Aktifkan izin mikrofon dari pengaturan aplikasi untuk memakai input suara.")
