@@ -66,14 +66,14 @@ private object FloatingOperator {
     private var wm: WindowManager? = null
 
     fun showIfEnabled(context: Context) {
-        val prefs = context.getSharedPreferences("operator_prefs", Context.MODE_PRIVATE)
-        if (prefs.getBoolean("floating_enabled", false) && Settings.canDrawOverlays(context)) showBubble(context)
+        if (context.getSharedPreferences("operator_prefs", Context.MODE_PRIVATE).getBoolean("floating_enabled", false)
+            && Settings.canDrawOverlays(context)) showBubble(context)
     }
 
     fun requestPermission(context: Context) {
         if (!Settings.canDrawOverlays(context)) {
             context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + context.packageName)))
-            Toast.makeText(context, "Izinkan tampil di atas aplikasi lain, lalu kembali ke AI Operator.", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Izinkan tampil di atas aplikasi lain, lalu kembali.", Toast.LENGTH_LONG).show()
         } else {
             context.getSharedPreferences("operator_prefs", Context.MODE_PRIVATE).edit().putBoolean("floating_enabled", true).apply()
             showBubble(context)
@@ -85,60 +85,115 @@ private object FloatingOperator {
         remove(panel); remove(bubble); panel = null; bubble = null
     }
 
-    private fun params(width: Int, height: Int): WindowManager.LayoutParams =
-        WindowManager.LayoutParams(width, height, if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.START; x = 24; y = 180 }
+    private fun layoutParams(width: Int, height: Int, focusable: Boolean = false) =
+        WindowManager.LayoutParams(width, height,
+            if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
+            (if (focusable) 0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.START; x = 18; y = 170 }
 
     private fun showBubble(context: Context) {
         if (bubble != null) return
         wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val b = TextView(context).apply {
-            text = "AI"; textSize = 16f; setTextColor(android.graphics.Color.WHITE)
-            setBackgroundColor(android.graphics.Color.rgb(18, 170, 170)); gravity = Gravity.CENTER
-            setPadding(22, 18, 22, 18)
+            text = "✦"; textSize = 24f; setTextColor(android.graphics.Color.WHITE)
+            gravity = Gravity.CENTER; setPadding(20, 14, 20, 14)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                shape = android.graphics.drawable.GradientDrawable.OVAL
+                setColor(android.graphics.Color.rgb(26, 205, 190))
+                setStroke(3, android.graphics.Color.rgb(155, 134, 255))
+            }
+            contentDescription = "Buka AI Operator Floating"
             setOnClickListener { showPanel(context) }
             setOnLongClickListener { disable(context); true }
         }
         bubble = b
-        try { wm?.addView(b, params(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT)) } catch (_: Exception) { bubble = null }
+        try { wm?.addView(b, layoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT)) }
+        catch (_: Exception) { bubble = null }
     }
 
     private fun showPanel(context: Context) {
         if (panel != null) { remove(panel); panel = null; return }
+        val prefs = context.getSharedPreferences("operator_prefs", Context.MODE_PRIVATE)
+        val muted = prefs.getBoolean("voice_muted", false)
         val box = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(18, 16, 18, 16)
-            setBackgroundColor(android.graphics.Color.rgb(13, 22, 39))
-        }
-        val title = TextView(context).apply { text = "AI OPERATOR • MINI"; textSize = 16f; setTextColor(android.graphics.Color.rgb(75, 229, 211)) }
-        val input = EditText(context).apply { hint = "Ketik perintah…"; setTextColor(android.graphics.Color.WHITE); setHintTextColor(android.graphics.Color.LTGRAY); setSingleLine(true) }
-        val run = TextView(context).apply { text = "JALANKAN"; setTextColor(android.graphics.Color.WHITE); setPadding(12, 14, 12, 14) }
-        val mute = TextView(context).apply { text = "MUTE VOICE"; setTextColor(android.graphics.Color.rgb(155, 134, 255)); setPadding(12, 12, 12, 12) }
-        val hide = TextView(context).apply { text = "SEMBUNYIKAN PANEL"; setTextColor(android.graphics.Color.LTGRAY); setPadding(12, 12, 12, 12) }
-        box.addView(title); box.addView(input); box.addView(run); box.addView(mute); box.addView(hide)
-        run.setOnClickListener {
-            val cmd = input.text.toString().trim()
-            if (cmd.isNotEmpty()) {
-                context.getSharedPreferences("operator_prefs", Context.MODE_PRIVATE).edit().putString("pending_command", cmd).apply()
-                val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
-                launch?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                if (launch != null) context.startActivity(launch)
-                Toast.makeText(context, "Perintah dikirim ke AI Operator", Toast.LENGTH_SHORT).show()
-                remove(panel); panel = null
+            orientation = LinearLayout.VERTICAL
+            setPadding(20, 18, 20, 18)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(android.graphics.Color.rgb(12, 20, 36))
+                cornerRadius = 34f
+                setStroke(2, android.graphics.Color.rgb(47, 68, 98))
             }
         }
-        mute.setOnClickListener {
-            context.getSharedPreferences("operator_prefs", Context.MODE_PRIVATE).edit().putBoolean("voice_muted", true).apply()
-            Toast.makeText(context, "Voice input dimute. Ketik tetap aktif.", Toast.LENGTH_SHORT).show()
+        val header = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val brand = TextView(context).apply { text = "✦  AI OPERATOR"; textSize = 17f; setTextColor(android.graphics.Color.rgb(75, 229, 211)); setTypeface(null, android.graphics.Typeface.BOLD) }
+        val close = TextView(context).apply { text = "✕"; textSize = 18f; setTextColor(android.graphics.Color.LTGRAY); gravity = Gravity.CENTER; setPadding(18, 8, 8, 8) }
+        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f)); header.addView(close)
+        val sub = TextView(context).apply { text = "FLOATING CONTROL CENTER  •  READY"; textSize = 10f; setTextColor(android.graphics.Color.rgb(130, 151, 183)); setPadding(0, 4, 0, 14) }
+        val mic = TextView(context).apply {
+            text = "🎙   OPEN MIC"; textSize = 15f; gravity = Gravity.CENTER; setTextColor(android.graphics.Color.rgb(8, 20, 30))
+            setPadding(12, 18, 12, 18)
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(android.graphics.Color.rgb(75, 229, 211)); cornerRadius = 24f }
         }
-        hide.setOnClickListener { remove(panel); panel = null }
+        val input = EditText(context).apply {
+            hint = "Ketik perintah ke operator…"; textSize = 14f; setSingleLine(true)
+            setTextColor(android.graphics.Color.WHITE); setHintTextColor(android.graphics.Color.rgb(122, 141, 168))
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(android.graphics.Color.rgb(25, 37, 57)); cornerRadius = 22f; setStroke(1, android.graphics.Color.rgb(52, 72, 100)) }
+            setPadding(18, 14, 18, 14)
+        }
+        val run = TextView(context).apply {
+            text = "➤   EXECUTE COMMAND"; textSize = 13f; gravity = Gravity.CENTER; setTextColor(android.graphics.Color.WHITE)
+            setPadding(12, 16, 12, 16)
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(android.graphics.Color.rgb(90, 78, 190)); cornerRadius = 22f }
+        }
+        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, 10, 0, 2) }
+        fun actionButton(label: String, color: Int, click: () -> Unit): TextView {
+            return TextView(context).apply {
+                text = label; textSize = 12f; gravity = Gravity.CENTER; setTextColor(color); setPadding(8, 15, 8, 15)
+                background = android.graphics.drawable.GradientDrawable().apply { setColor(android.graphics.Color.rgb(25, 37, 57)); cornerRadius = 20f; setStroke(1, android.graphics.Color.rgb(48, 66, 92)) }
+                setOnClickListener { click() }
+            }
+        }
+        val muteButton = actionButton(if (muted) "🔇  UNMUTE" else "🔊  MUTE", android.graphics.Color.rgb(155, 134, 255)) {
+            val next = !prefs.getBoolean("voice_muted", false)
+            prefs.edit().putBoolean("voice_muted", next).apply()
+            Toast.makeText(context, if (next) "Voice dimute" else "Voice diaktifkan", Toast.LENGTH_SHORT).show()
+            remove(panel); panel = null; showPanel(context)
+        }
+        val home = actionButton("⌂  HOME", android.graphics.Color.WHITE) {
+            prefs.edit().putString("pending_command", "beranda").apply(); launchMain(context)
+        }
+        val back = actionButton("‹  BACK", android.graphics.Color.WHITE) {
+            prefs.edit().putString("pending_command", "kembali").apply(); launchMain(context)
+        }
+        row.addView(muteButton, LinearLayout.LayoutParams(0, -2, 1f)); row.addView(home, LinearLayout.LayoutParams(0, -2, 1f)); row.addView(back, LinearLayout.LayoutParams(0, -2, 1f))
+        val shortcuts = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 8, 0, 0) }
+        shortcuts.addView(actionButton("▶  YOUTUBE", android.graphics.Color.WHITE) { prefs.edit().putString("pending_command", "buka YouTube").apply(); launchMain(context) }, LinearLayout.LayoutParams(0, -2, 1f))
+        shortcuts.addView(actionButton("✂  CAPCUT", android.graphics.Color.WHITE) { prefs.edit().putString("pending_command", "buka CapCut").apply(); launchMain(context) }, LinearLayout.LayoutParams(0, -2, 1f))
+        box.addView(header); box.addView(sub); box.addView(mic); box.addView(input); box.addView(run); box.addView(row); box.addView(shortcuts)
+        close.setOnClickListener { remove(panel); panel = null }
+        mic.setOnClickListener {
+            prefs.edit().putBoolean("pending_open_mic", true).apply()
+            launchMain(context)
+            Toast.makeText(context, "Membuka mic di AI Operator…", Toast.LENGTH_SHORT).show()
+            remove(panel); panel = null
+        }
+        run.setOnClickListener {
+            val command = input.text.toString().trim()
+            if (command.isNotEmpty()) { prefs.edit().putString("pending_command", command).apply(); launchMain(context); remove(panel); panel = null }
+            else { input.error = "Tulis perintah dulu"; input.requestFocus() }
+        }
         panel = box
-        try { wm?.addView(box, params(280, WindowManager.LayoutParams.WRAP_CONTENT).apply { x = 24; y = 250; flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN }) } catch (_: Exception) { panel = null }
+        try { wm?.addView(box, layoutParams(310, WindowManager.LayoutParams.WRAP_CONTENT, true).apply { x = 18; y = 230 }) }
+        catch (_: Exception) { panel = null }
     }
 
+    private fun launchMain(context: Context) {
+        val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+        intent?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        if (intent != null) context.startActivity(intent)
+    }
     private fun remove(view: View?) { try { if (view != null && view.isAttachedToWindow) wm?.removeView(view) } catch (_: Exception) {} }
 }
-
 @Composable
 private fun OperatorScreen() {
     val context = LocalContext.current
@@ -147,7 +202,7 @@ private fun OperatorScreen() {
     var detail by remember { mutableStateOf("Ucapkan instruksi, lalu lihat respons dan hasil aksi di sini.") }
     var listening by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
-    var voiceMuted by remember { mutableStateOf(context.getSharedPreferences("operator_prefs", Context.MODE_PRIVATE).getBoolean("voice_muted", false)) }
+    var voiceMuted by remember { mutableStateOf(context.getSharedPreferences("operator_prefs", Context.MODE_PRIVATE).getBoolean("voice_muted", false)) }\n    var startMicFromFloat by remember { mutableStateOf(false) }
     val history = remember { mutableStateListOf("Sistem aktif • menunggu perintah") }
 
     fun report(title: String, message: String) {
@@ -207,7 +262,7 @@ private fun OperatorScreen() {
         else report("Izin mikrofon ditolak.", "Aktifkan izin mikrofon dari pengaturan aplikasi untuk memakai input suara.")
     }
 
-    MaterialTheme(colorScheme = darkColorScheme(primary = Cyan, secondary = Purple, background = Navy, surface = Panel)) {
+    LaunchedEffect(startMicFromFloat) {\n        if (startMicFromFloat) {\n            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) startListening(context, ::execute, ::report, { listening = it })\n            else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)\n            startMicFromFloat = false\n        }\n    }\n\n    MaterialTheme(colorScheme = darkColorScheme(primary = Cyan, secondary = Purple, background = Navy, surface = Panel)) {
         Surface(Modifier.fillMaxSize(), color = Navy) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 22.dp),
