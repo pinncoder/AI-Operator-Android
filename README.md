@@ -9,6 +9,7 @@
 - App launch intents for CapCut, YouTube, WhatsApp, Instagram, Settings, and Camera (if installed / available).
 - Accessibility global actions for Back and Home after the user manually enables the service.
 - Accessibility label-based tap commands (`klik <teks>` / `tekan <teks>`) and scroll-forward (`scroll bawah`) for visible, labeled UI elements where supported.
+- Basic guardrail blocks auto-clicking labels associated with deleting, sending, posting, purchasing, checkout, or logging out; those actions must be confirmed manually in the target app.
 - Screen text/content-description inspection for supported app UI trees (debug logging).
 - Activity history, quick-command chips, custom vector launcher icon, dark cyan/violet Compose UI.
 - GitHub Actions produces a debug APK artifact on pushes to main and manual workflow runs.
