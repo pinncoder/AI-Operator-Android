@@ -81,7 +81,10 @@ private fun OperatorScreen() {
             }
             cmd.startsWith("klik ") || cmd.startsWith("tekan ") || cmd.startsWith("tap ") -> {
                 val target = cmd.removePrefix("klik ").removePrefix("tekan ").removePrefix("tap ").trim()
-                if (target.isNotBlank() && OperatorAccessibilityService.instance?.clickVisibleText(target) == true)
+                val sensitiveWords = listOf("hapus", "delete", "kirim", "send", "post", "publikasi", "beli", "bayar", "purchase", "checkout", "logout", "keluar akun")
+                if (sensitiveWords.any { target.contains(it) }) {
+                    report("Aksi sensitif ditahan.", "Saya tidak akan otomatis menekan label ‘$target’ karena bisa menghapus, mengirim, membeli, atau mengubah akun. Lakukan konfirmasi langsung di aplikasi.")
+                } else if (target.isNotBlank() && OperatorAccessibilityService.instance?.clickVisibleText(target) == true)
                     report("Tombol ‘$target’ ditekan.", "Accessibility menemukan elemen yang cocok dan menjalankan aksi klik.")
                 else report("Elemen ‘$target’ belum bisa diklik.", "Pastikan Accessibility aktif, layar target sedang terbuka, dan elemen punya label yang terbaca.")
             }
