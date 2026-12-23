@@ -37,6 +37,45 @@ class OperatorAccessibilityService : AccessibilityService() {
         }
     }
 
+    fun clickVisibleText(query: String): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val matches = root.findAccessibilityNodeInfosByText(query)
+        val clicked = matches.firstOrNull()?.let { node ->
+            var current: AccessibilityNodeInfo? = node
+            var depth = 0
+            var success = false
+            while (current != null && depth < 8 && !success) {
+                success = current.isClickable && current.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                current = if (!success) current.parent else null
+                depth++
+            }
+            node.recycle()
+            success
+        } ?: false
+        matches.drop(1).forEach { it.recycle() }
+        root.recycle()
+        return clicked
+    }
+
+    fun scrollForward(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val scrolled = scrollFirstScrollable(root, 0)
+        root.recycle()
+        return scrolled
+    }
+
+    private fun scrollFirstScrollable(node: AccessibilityNodeInfo, depth: Int): Boolean {
+        if (depth > 14) return false
+        if (node.isScrollable && node.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) return true
+        for (index in 0 until node.childCount) {
+            val child = node.getChild(index) ?: continue
+            val success = scrollFirstScrollable(child, depth + 1)
+            child.recycle()
+            if (success) return true
+        }
+        return false
+    }
+
     fun goBack(): Boolean = performGlobalAction(GLOBAL_ACTION_BACK)
     fun goHome(): Boolean = performGlobalAction(GLOBAL_ACTION_HOME)
     fun openNotifications(): Boolean = performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
