@@ -79,6 +79,14 @@ private fun OperatorScreen() {
                     context.startActivity(intent); report("Kamera dibuka.", "Launch intent kamera berhasil dijalankan.")
                 } else report("Kamera tidak ditemukan.", "HP tidak menyediakan aplikasi kamera yang bisa dipanggil.")
             }
+            cmd.startsWith("klik ") || cmd.startsWith("tekan ") || cmd.startsWith("tap ") -> {
+                val target = cmd.removePrefix("klik ").removePrefix("tekan ").removePrefix("tap ").trim()
+                if (target.isNotBlank() && OperatorAccessibilityService.instance?.clickVisibleText(target) == true)
+                    report("Tombol ‘$target’ ditekan.", "Accessibility menemukan elemen yang cocok dan menjalankan aksi klik.")
+                else report("Elemen ‘$target’ belum bisa diklik.", "Pastikan Accessibility aktif, layar target sedang terbuka, dan elemen punya label yang terbaca.")
+            }
+            "scroll bawah" in cmd || "gulir bawah" in cmd || "scroll down" in cmd ->
+                if (OperatorAccessibilityService.instance?.scrollForward() == true) report("Layar digulir ke bawah.", "Accessibility menjalankan scroll pada area yang bisa digulir.") else report("Tidak ada area scroll.", "Pastikan layar aktif memiliki daftar atau konten yang bisa digulir.")
             "kembali" in cmd || cmd == "back" -> if (OperatorAccessibilityService.instance?.goBack() == true) report("Kembali dijalankan.", "Accessibility Service melakukan aksi Back.") else report("Perlu akses kontrol layar.", "Aktifkan AI Operator lewat tombol Setup Accessibility dulu.")
             "beranda" in cmd || "home" in cmd -> if (OperatorAccessibilityService.instance?.goHome() == true) report("Beranda dibuka.", "Accessibility Service melakukan aksi Home.") else report("Perlu akses kontrol layar.", "Aktifkan AI Operator lewat tombol Setup Accessibility dulu.")
             "tambah overlay" in cmd || "tambahkan overlay" in cmd -> report("Perintah belum dieksekusi.", "Overlay di editor video belum didukung. Saya tidak akan mengaku berhasil tanpa benar-benar mengubah project video.")
