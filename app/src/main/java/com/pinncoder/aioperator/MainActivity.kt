@@ -101,7 +101,7 @@ private object FloatingOperator {
             setOnLongClickListener { disable(context); true }
         }
         bubble = b
-        try { wm?.addView(b, params(WRAP_CONTENT, WRAP_CONTENT)) } catch (_: Exception) { bubble = null }
+        try { wm?.addView(b, params(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT)) } catch (_: Exception) { bubble = null }
     }
 
     private fun showPanel(context: Context) {
@@ -111,7 +111,7 @@ private object FloatingOperator {
             setBackgroundColor(android.graphics.Color.rgb(13, 22, 39))
         }
         val title = TextView(context).apply { text = "AI OPERATOR • MINI"; textSize = 16f; setTextColor(android.graphics.Color.rgb(75, 229, 211)) }
-        val input = EditText(context).apply { hint = "Ketik perintah…"; setTextColor(android.graphics.Color.WHITE); setHintTextColor(android.graphics.Color.LTGRAY); singleLine = true }
+        val input = EditText(context).apply { hint = "Ketik perintah…"; setTextColor(android.graphics.Color.WHITE); setHintTextColor(android.graphics.Color.LTGRAY); setSingleLine(true) }
         val run = TextView(context).apply { text = "JALANKAN"; setTextColor(android.graphics.Color.WHITE); setPadding(12, 14, 12, 14) }
         val mute = TextView(context).apply { text = "MUTE VOICE"; setTextColor(android.graphics.Color.rgb(155, 134, 255)); setPadding(12, 12, 12, 12) }
         val hide = TextView(context).apply { text = "SEMBUNYIKAN PANEL"; setTextColor(android.graphics.Color.LTGRAY); setPadding(12, 12, 12, 12) }
@@ -133,7 +133,7 @@ private object FloatingOperator {
         }
         hide.setOnClickListener { remove(panel); panel = null }
         panel = box
-        try { wm?.addView(box, params(280, WRAP_CONTENT).apply { x = 24; y = 250; flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN }) } catch (_: Exception) { panel = null }
+        try { wm?.addView(box, params(280, WindowManager.LayoutParams.WRAP_CONTENT).apply { x = 24; y = 250; flags = WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN }) } catch (_: Exception) { panel = null }
     }
 
     private fun remove(view: View?) { try { if (view != null && view.isAttachedToWindow) wm?.removeView(view) } catch (_: Exception) {} }
